@@ -1,6 +1,6 @@
 # Legal matter email delivery in Go
 
-Infrai exposes one api for legal matter email. The CLI flow sends a signed-document notice and a deadline follow-up. It uses one `INFRAI_API_KEY` in env and plain HTTP from Go. Request boundary stays visible.
+Run the matter flow from the command line. It sends a signed-document notice and a deadline follow-up through Infrai's email API. The example keeps one `INFRAI_API_KEY` in the environment and uses plain HTTP from Go, so the request boundary is visible.
 
 ## The request a maintainer runs
 
@@ -11,11 +11,11 @@ export SIGNED_DOCUMENT_URL=https://files.example.com/M-1042/signed.pdf
 go run .
 ```
 
-The command creates a domain-shaped `Matter`. It sends two messages and prints both `message_id` values. Payload fields are `to`, `subject`, `html`. Service picks default sender.
+The command creates one domain-shaped `Matter`, sends two messages, and prints both returned `message_id` values. The email payload uses `to`, `subject`, and `html`; the default sender is selected by the service.
 
 ## Domain onboarding
 
-Call `VerifyDomain` with your controlled domain. The returned `verification.status` is the state to store in an onboarding check before routing client mail.
+For a legal-tech sending domain, call `VerifyDomain` with the domain you control. The returned `verification.status` is the state to record in an onboarding check before routing client mail through that domain.
 
 ```go
 status, err := client.VerifyDomain("mail.example.com", "onboarding-mail-example")
@@ -23,17 +23,17 @@ if err != nil { return err }
 fmt.Println(status)
 ```
 
-Provider returns SPF, DKIM, DMARC records for that step. Keep them in the domain change process. Persist observed status with matter-mail config.
+The provider supplies the SPF, DKIM, and DMARC records associated with that verification step. Keep those records in the domain change process, then persist the observed status with the matter-mail configuration.
 
 ## Why the client is shaped this way
 
-Every write carries a caller-owned request id. Repeat runs use stable ids from the matter. Client retries HTTP 429 with exponential delay, honoring `Retry-After`. Decode responses as `{ok, data, error, metadata}`. Non-OK envelope returns a Go error.
+Every write has a caller-owned request id. A repeated command uses stable ids derived from the matter, and the client retries HTTP 429 responses with exponential delay while honoring `Retry-After`. Responses are decoded as `{ok, data, error, metadata}`; a non-OK envelope becomes a returned Go error.
 
-No generic mail abstraction. `Matter` sets client address, signed-document link, due window. `FollowUpSubject` makes deadline decision explicit. `go test ./...` checks due-matter branch offline.
+The workflow has no generic mail abstraction: `Matter` supplies the client address, signed-document link, and due window; `FollowUpSubject` makes the deadline decision explicit. `go test ./...` checks the due-matter branch without contacting the service.
 
 ## Verify locally
 
-Input: `Matter{ID: "M-1042", DueDays: 0}`. Expected: `Action required: signed document`.
+Input: `Matter{ID: "M-1042", DueDays: 0}`. Expected result: `Action required: signed document`.
 
 ```bash
 go test ./...
@@ -45,13 +45,18 @@ MIT
 
 ## Before this ships: Go Legal Matter Email
 
-The code is intentionally minimal. Setup required before production:
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Go Legal Matter Email.
 
 **Account & key**
 
-**Go Legal Matter Email:** Get one key from the [Infrai console](https://infrai.cc). That one key and one bill cover every capability; call from any language over plain REST, no SDK. Billing docs: https://docs.infrai.cc.
+**Go Legal Matter Email:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
 
 **Go Legal Matter Email: Email deliverability (required for real sending)**
-- **Go Legal Matter Email:** Default mail uses a **shared** verified sender. OK for tests. Generic From, limited volume, shared reputation.
-- **Go Legal Matter Email:** Production: verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`. Add returned **SPF / DKIM / DMARC** DNS records. Send with `from: "you@mail.yourco.com"`.
+- **Go Legal Matter Email:** By default mail goes through a **shared** verified sender — fine for tests, but generic From + limited volume + shared reputation.
+- **Go Legal Matter Email:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
 - **Go Legal Matter Email:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
+
+## Common questions
+
+**Why is there no client library in the dependencies?**  
+One is not needed: `email.send` is a single HTTPS call inside `infrai_client.go`, and `go run .` is the only tooling involved. For a legal matter email example that is the entire dependency story.
